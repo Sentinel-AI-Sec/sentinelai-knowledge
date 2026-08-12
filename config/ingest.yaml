@@ -1,0 +1,25 @@
+# SentinelAI knowledge corpus - ingest config
+# Stage 1 (development slice). Stage 2 = set nvd.scope to null.
+
+paths:
+  data: /content/drive/MyDrive/sentinelai/data
+  out:  /content/drive/MyDrive/sentinelai/out
+
+sources:
+  nvd:
+    path: /content/drive/MyDrive/sentinelai/data/nvd
+    scope:
+      force_include_file: /content/drive/MyDrive/sentinelai/config/nuget_cves.txt   # every NuGet-ecosystem CVE
+      min_cvss: 9.0                    # breadth, for Trivy container/OS findings
+      min_year: 2022
+      always_include: []
+  owasp:
+    editions: ["2021", "2025"]
+    default_edition: "2021"
+
+embedding:
+  backend: "bge"          # bge | azure
+  model: "BAAI/bge-m3"
+  revision: "5617a9f61b028005a4858fdac845db406aefb181"
+  dense_dim: 1024
+  dtype: "float32"      # fp32 on GPU too, so Colab and the CPU service agree

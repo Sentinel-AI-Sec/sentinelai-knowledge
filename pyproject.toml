@@ -1,0 +1,17 @@
+[project]
+name = "sentinelai-knowledge"
+version = "0.1.0"
+description = "SentinelAI Pipeline A - offline security knowledge corpus"
+requires-python = ">=3.10"
+dependencies = ["requests", "pyyaml", "pyarrow", "qdrant-client>=1.10"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+embed = ["FlagEmbedding"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["sentinelai_knowledge*"]
