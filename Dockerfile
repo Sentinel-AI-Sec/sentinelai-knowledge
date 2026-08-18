@@ -57,7 +57,18 @@ RUN if [ "$PRELOAD_MODEL" = "true" ]; then \
 snapshot_download('BAAI/bge-m3', revision='5617a9f61b028005a4858fdac845db406aefb181')"; \
     fi
 
-RUN chown -R app:app /app /home/app
+# Create the HF cache directory explicitly, THEN chown it.
+#
+# It does not otherwise exist until the first download creates it, and a bind- or
+# volume-mount at a path the image does not contain is created by Docker owned by
+# root -- after which uid 1000 cannot write and the first load fails with
+# "PermissionError at /home/app/.cache/huggingface/hub", which reads like a network
+# fault and sends you looking in entirely the wrong place. Mounting over a directory
+# that DOES exist inherits its ownership instead.
+#
+# compose.knowledge.yaml in sentinelai-backend mounts exactly this path so the weights
+# survive a rebuild.
+RUN mkdir -p /home/app/.cache/huggingface     && chown -R app:app /app /home/app
 USER app
 
 # 7860 is what Spaces expects; harmless anywhere else.
