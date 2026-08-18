@@ -1,0 +1,59 @@
+# Builds the query-time embedding service image and pushes it to ACR.
+#
+# It runs here rather than with `az acr build` because ACR Tasks are blocked on the
+# Free Trial subscription (TasksOperationsNotAllowed), and rather than locally because
+# the image is ~2GB and a laptop uplink is the slowest link in the chain.
+name: Build embedder image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [chore/deploy-embedder-acr]
+    paths:
+      - Dockerfile
+      - service/**
+      - sentinelai_knowledge/**
+      - config/**
+      - pyproject.toml
+      - .github/workflows/build-embedder.yml
+
+jobs:
+  build:
+    name: Build and push to ACR
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The CPU torch wheel plus FlagEmbedding's dependency tree is a few GB of
+      # intermediate layers. A stock runner has enough, but not much to spare once
+      # the preinstalled toolchains are counted.
+      - name: Reclaim runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Log in to ACR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      # PRELOAD_MODEL=false keeps the 2.2GB of BGE-M3 weights OUT of the image.
+      # They live on the Azure Files share mounted at /home/app/.cache/huggingface
+      # instead, so a scale-from-zero pulls ~2GB rather than ~6GB and the weights
+      # survive both a restart and a rebuild.
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          build-args: PRELOAD_MODEL=false
+          tags: |
+            ${{ secrets.ACR_LOGIN_SERVER }}/sentinelai-embedder:${{ github.sha }}
+            ${{ secrets.ACR_LOGIN_SERVER }}/sentinelai-embedder:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
