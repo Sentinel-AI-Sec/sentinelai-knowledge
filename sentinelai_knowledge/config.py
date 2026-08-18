@@ -10,7 +10,14 @@ DEFAULTS = {
                           "min_year": 2022, "always_include": []}},
         "owasp": {"editions": ["2021", "2025"], "default_edition": "2021"},
     },
-    "embedding": {"model": "BAAI/bge-m3", "revision": None, "dense_dim": 1024,
+    # revision is pinned, not None. A model name alone does not pin weights: BAAI/bge-m3
+    # today and BAAI/bge-m3 after an upstream re-release are the same name over different
+    # numbers, and every score computed across that boundary is quietly wrong. SEC-48 compares
+    # this against the query-time embedder and refuses to start when they differ, which it
+    # cannot do if we publish None.
+    "embedding": {"model": "BAAI/bge-m3",
+                  "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+                  "dense_dim": 1024,
                   "use_fp16": False, "batch_size": 8, "shard_every": 2000},
     "qdrant": {"batch": 16},
 }

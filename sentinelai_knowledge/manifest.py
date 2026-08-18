@@ -26,7 +26,7 @@ def new_version() -> str:
 
 def build(corpus_version, entries, source_files: dict, embedding: dict,
           scope: dict, stats: dict, collections: dict | None = None,
-          validation: dict | None = None) -> dict:
+          validation: dict | None = None, parity: dict | None = None) -> dict:
     per_source = Counter(e.payload["source"] for e in entries)
     per_routing = Counter(e.payload["routing"] for e in entries)
     per_content = Counter(f"{e.payload['source']}/{e.payload['content_type']}"
@@ -55,6 +55,12 @@ def build(corpus_version, entries, source_files: dict, embedding: dict,
         "pipeline_stats": stats,
         "collections": collections or {},
         "validation": validation or {},
+
+        # SEC-48. embedder.parity_check() records what this model produced for a fixed probe
+        # list; the C# side reproduces them at query time and refuses to start on drift. Model
+        # and revision are strings a human can mistype into either end and have agree -- these
+        # are numbers the model itself produced, which is why they are the real check.
+        "parity": parity or {},
     }
 
 
