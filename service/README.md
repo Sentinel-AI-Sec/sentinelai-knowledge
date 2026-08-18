@@ -20,6 +20,31 @@ the two halves could drift and the only symptom would be quietly worse retrieval
 | `GET /parity` | `embedder.parity_check()` — the numbers the backend asserts on |
 | `GET /docs` | Swagger, free with FastAPI |
 
+`/health` is the only endpoint that never requires a token — Container Apps probes it
+without credentials, and a probe that 401s reads as an unhealthy container and gets
+restarted forever.
+
+---
+
+## Authentication
+
+Set `EMBEDDER_API_KEY` and every endpoint except `/health` requires
+`Authorization: Bearer <that value>`. Leave it unset and the service is open, which is
+what a local `uvicorn service.app:app` and the test suite expect.
+
+It matters because nothing else protects this service. Deployed with external ingress,
+`/embed` will drive 2 vCPU for anyone who finds the URL. IP allowlisting was tried first
+and does not survive carrier-grade NAT, where the public address comes from a pool and
+changes between connections.
+
+The backend needs no code change to use it: `HttpQueryEmbedder` already sends
+`Knowledge:Embedder:ApiKey` as a bearer token on every request. Set the two to the same
+value.
+
+```bash
+curl -s -H "Authorization: Bearer $EMBEDDER_API_KEY" https://<host>/parity
+```
+
 `/embed` returns exactly what `embed_both` produces:
 
 ```json

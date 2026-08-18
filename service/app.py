@@ -24,10 +24,12 @@ Or deploy it free on a HuggingFace Space - see service/README.md.
 from __future__ import annotations
 
 import os
+import secrets
 import threading
 import time
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from sentinelai_knowledge import config as cfg_mod
@@ -48,11 +50,48 @@ DENSE_DIM = int(_CFG.get("dense_dim", 1024))
 MAX_TEXTS = int(os.environ.get("SENTINELAI_MAX_TEXTS", "32"))
 MAX_CHARS = int(os.environ.get("SENTINELAI_MAX_CHARS", "4000"))
 
+# Shared secret the caller must present. Unset means no authentication, which keeps a
+# local `uvicorn service.app:app` and the test suite working exactly as before.
+#
+# It exists because this service is reachable from the public internet once it is
+# deployed with external ingress, and it has no other protection: /embed will happily
+# drive 2 vCPU for anyone who finds the URL. IP allowlisting was the first choice and is
+# not usable behind carrier-grade NAT, where the caller's public address is drawn from a
+# pool and changes between connections.
+#
+# The backend already sends this: HttpQueryEmbedder puts Knowledge:Embedder:ApiKey into an
+# Authorization: Bearer header on every request, so nothing changes on that side.
+API_KEY = os.environ.get("EMBEDDER_API_KEY", "").strip()
+
+# /health is deliberately exempt. Container Apps probes it without credentials, and a
+# probe that 401s is read as an unhealthy container and restarted forever. It discloses
+# the model name and whether the weights are loaded - nothing worth a token.
+OPEN_PATHS = frozenset({"/health"})
+
 app = FastAPI(
     title="SentinelAI query embedder",
     description="BGE-M3 at query time, matching the model that indexed the corpus.",
     version="1.0.0",
 )
+
+
+@app.middleware("http")
+async def require_bearer_token(request, call_next):
+    """Rejects unauthenticated callers when API_KEY is set. A no-op when it is not."""
+    if API_KEY and request.url.path not in OPEN_PATHS:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+
+        # compare_digest rather than ==: a plain comparison returns as soon as two bytes
+        # differ, which leaks the shared secret one character at a time to anyone willing
+        # to time the responses.
+        if scheme.lower() != "bearer" or not secrets.compare_digest(token, API_KEY):
+            return JSONResponse(
+                {"detail": "missing or invalid bearer token"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    return await call_next(request)
 
 # ──────────────────────────────────────────────────────────────── model loading
 # Loaded once, lazily, behind a lock.
