@@ -1,0 +1,7 @@
+# Query-time embedding service. Installed on top of the sentinelai-knowledge
+# package itself (see the Dockerfile), so FlagEmbedding, torch and the rest come
+# from the "embed" extra rather than being pinned twice.
+
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic>=2.9
